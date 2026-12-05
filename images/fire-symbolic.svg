@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 675" role="img" aria-labelledby="t d">
+<title id="t">প্রতীকী ছবি: অগ্নিকাণ্ড</title><desc id="d">একটি ভবনের পাশে ধোঁয়া ও আগুনের প্রতীকী চিত্র</desc>
+<defs><linearGradient id="bg" x2="0" y2="1"><stop stop-color="#dce9e5"/><stop offset="1" stop-color="#f7eee2"/></linearGradient></defs>
+<rect width="1200" height="675" fill="url(#bg)"/><circle cx="980" cy="130" r="62" fill="#fff" opacity=".55"/>
+<path d="M0 520H1200V675H0Z" fill="#9bb4a4"/>
+<path d="M240 300L600 125L960 300V520H240Z" fill="#e9e2d4" stroke="#43594d" stroke-width="12"/>
+<path d="M195 300L600 95L1005 300" fill="none" stroke="#43594d" stroke-width="22" stroke-linejoin="round"/>
+<rect x="320" y="335" width="170" height="185" fill="#b7c9bd" stroke="#43594d" stroke-width="10"/>
+<rect x="710" y="335" width="170" height="185" fill="#b7c9bd" stroke="#43594d" stroke-width="10"/>
+<rect x="535" y="355" width="130" height="165" fill="#9a7556" stroke="#43594d" stroke-width="10"/>
+<path d="M600 355V520" stroke="#43594d" stroke-width="7"/>
+<path d="M735 255q-60-70 5-125q-5 55 45 68q-25-65 38-118q-8 90 46 116q40 30 8 80" fill="#ef8a32" stroke="#bd4e26" stroke-width="8"/>
+<path d="M785 255q-25-40 12-73q-3 35 24 44q25 15 7 38" fill="#ffd15c"/>
+<path d="M735 120q-70-55-18-115q-4 47 40 50q-20-40 20-75q0 70 55 84" fill="#87948d" opacity=".8"/>
+<path d="M810 115q-35-48 4-85q-2 38 31 45q-7-33 24-56q-3 56 37 70" fill="#a3ada7" opacity=".75"/>
+<rect x="0" y="575" width="1200" height="100" fill="#173d2b" opacity=".92"/>
+<text x="600" y="638" text-anchor="middle" font-family="sans-serif" font-size="43" font-weight="700" fill="#fff">প্রতীকী ছবি</text>
+</svg>
