@@ -789,6 +789,11 @@ window.setInterval(updateBanglaClock,1000);
    list.replaceChildren();
    if(!found.length){const empty=document.createElement("div");empty.className="placeholder";empty.textContent="এই বিভাগে এখনো সংবাদ প্রকাশিত হয়নি।";list.append(empty)}
    else found.slice(0,5).forEach(p=>list.append(card(p)));
+   if(category==="সারাদেশ"){
+    const staticCard=document.createElement("article");staticCard.className="article-card";
+    staticCard.innerHTML='<div class="article-meta">সারাদেশ • নরসিংদী • ৬ ডিসেম্বর ২০২৬</div><h2><a href="./news-binnabaid-fire-2026-12-05.html">বেলাবতে ইউনিয়ন পরিষদ কার্যালয়ে আগুন, পুড়েছে আসবাব ও গুরুত্বপূর্ণ নথিপত্র</a></h2><p>বিন্নাবাইদ ইউনিয়ন পরিষদের চেয়ারম্যানের কক্ষে আগুনে আসবাবপত্র ও নথিপত্র পুড়ে গেছে।</p><a class="article-back" href="./news-binnabaid-fire-2026-12-05.html">সম্পূর্ণ সংবাদ পড়ুন →</a>';
+    list.append(staticCard);
+   }
   });
   const first=posts[0];
   const slides=main.querySelectorAll(".slide");
@@ -812,7 +817,7 @@ window.setInterval(updateBanglaClock,1000);
   }
   const {data,error}=await db.from("news_posts").select("id,title,slug,category,summary,content,image_url,published_at,status,reporter_name,reporter_designation,reporter_location,image_caption").eq("status","published").order("published_at",{ascending:false}).limit(60);
   if(error){console.warn("News load error",error.message);return}
-  if(data&&data.length)renderLists(data);
+  if(data)renderLists(data);
  }
  loadNews();
 })();
