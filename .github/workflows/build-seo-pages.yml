@@ -12,6 +12,8 @@ on:
 
 permissions:
   contents: write
+  pages: write
+  id-token: write
 
 concurrency:
   group: seo-pages
@@ -38,3 +40,18 @@ jobs:
             git commit -m "Build SEO article pages and sitemap"
             git push
           fi
+
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v5
+        with:
+          enablement: true
+      - name: Upload generated website
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: .
+          name: alokito-seo-site-pages
+      - name: Deploy generated website
+        id: deployment
+        uses: actions/deploy-pages@v4
+        with:
+          artifact_name: alokito-seo-site-pages
