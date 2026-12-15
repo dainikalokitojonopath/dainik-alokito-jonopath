@@ -9,7 +9,7 @@ import urllib.request
 from datetime import datetime, timezone
 
 SUPABASE_URL = os.environ["SUPABASE_URL"].rstrip("/")
-SUPABASE_KEY = os.environ["SUPABASE_ANON_KEY"]
+SUPABASE_KEY = os.environ["SUPABASE_PUBLISHABLE_KEY"]
 SITE = os.environ["SITE_URL"].rstrip("/") + "/"
 OUT = "."
 
@@ -28,7 +28,6 @@ def fetch_posts():
             f"{SUPABASE_URL}/rest/v1/news_posts?{query}",
             headers={
                 "apikey": SUPABASE_KEY,
-                "Authorization": f"Bearer {SUPABASE_KEY}",
                 "Accept": "application/json",
             },
         )
