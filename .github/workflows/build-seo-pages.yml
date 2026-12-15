@@ -1,0 +1,40 @@
+name: Build SEO article pages and sitemap
+
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "scripts/generate-seo-pages.py"
+      - ".github/workflows/build-seo-pages.yml"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: seo-pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Generate static article pages and sitemap
+        env:
+          SUPABASE_URL: https://fltgxtxfkpckxjxhrgkx.supabase.co
+          SUPABASE_ANON_KEY: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXAiLCJyZWYiOiJmbHRneHR4ZmtwY2tqeGhocmdreCIsInJvbGUiOiJhbm9uIiwiaWF0IjoxNzk2MzAxMTU1LCJleHAiOjIxMTg3NzE1NTV9.UlrS7QC4rlVPYjQ7C60O9isR70LvYPpuliW1N80mGj0
+          SITE_URL: https://dainikalokitojonopath.github.io/dainik-alokito-jonopath/
+        run: python3 scripts/generate-seo-pages.py
+      - name: Commit generated pages
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add '*.html' sitemap.xml
+          if ! git diff --cached --quiet; then
+            git commit -m "Build SEO article pages and sitemap"
+            git push
+          fi
