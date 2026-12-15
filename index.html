@@ -736,7 +736,7 @@ window.setInterval(updateBanglaClock,1000);
  const main=document.querySelector("main.container");
  if(!main)return;
  const esc=s=>String(s??"").replace(/[&<>"']/g,ch=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]));
- const urlFor=p=>location.origin+location.pathname+"?news="+encodeURIComponent(p.id);
+ const urlFor=p=>location.origin+location.pathname+encodeURIComponent(p.slug||p.id)+".html";
  function shareMarkup(p){
   const link=urlFor(p),title=p.title||"দৈনিক আলোকিত জনপথ";
   const encodedUrl=encodeURIComponent(link),encodedText=encodeURIComponent(title+" — দৈনিক আলোকিত জনপথ");
