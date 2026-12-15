@@ -26,7 +26,7 @@ jobs:
       - name: Generate static article pages and sitemap
         env:
           SUPABASE_URL: https://fltgxtxfkpckxjxhrgkx.supabase.co
-          SUPABASE_ANON_KEY: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXAiLCJyZWYiOiJmbHRneHR4ZmtwY2tqeGhocmdreCIsInJvbGUiOiJhbm9uIiwiaWF0IjoxNzk2MzAxMTU1LCJleHAiOjIxMTg3NzE1NTV9.UlrS7QC4rlVPYjQ7C60O9isR70LvYPpuliW1N80mGj0
+          SUPABASE_PUBLISHABLE_KEY: sb_publishable_gCjjPAN5d0CdxbtbGQv_RA_AN3GvYfN
           SITE_URL: https://dainikalokitojonopath.github.io/dainik-alokito-jonopath/
         run: python3 scripts/generate-seo-pages.py
       - name: Commit generated pages
