@@ -1,0 +1,94 @@
+`<!doctype html>
+<html lang="bn"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#102b46"><link rel="manifest" href="./manifest.json"><title>Miazi Calling</title>
+<style>
+body{margin:0;background:#091827;color:#fff;font:16px system-ui;min-height:100vh}header{background:#102b46;padding:18px;font-weight:800;font-size:21px}main{max-width:700px;margin:auto;padding:16px}.card{background:#132f49;border-radius:16px;padding:16px;margin:12px 0}input,button{box-sizing:border-box;width:100%;padding:13px;margin:6px 0;border:0;border-radius:10px;font-size:16px}input{background:#091d30;color:white}button{background:#22c58b;color:#082b24;font-weight:700}.secondary{background:#244761;color:white}.muted{color:#afc5d6;font-size:13px}#app{display:none}.chat{padding:12px;background:#244761;border-radius:10px;margin:7px 0}#messages{height:35vh;overflow:auto;background:#091d30;padding:10px;border-radius:10px}.msg{padding:9px;margin:6px;border-radius:10px;background:#244761}.mine{background:#176b57;margin-left:20%}.row{display:flex;gap:8px}.row>*{flex:1;min-width:0}
+</style></head><body><header>🟢 Miazi Calling <div class="muted">Connect Everyone, Everywhere</div></header><main>
+<div id="status" class="card">সংযোগ হচ্ছে…</div>
+<section id="auth" class="card"><h3>অ্যাকাউন্ট খুলুন / লগইন</h3><input id="name" placeholder="আপনার নাম"><input id="email" type="email" placeholder="ইমেইল"><input id="password" type="password" placeholder="পাসওয়ার্ড (৬ অক্ষর বা বেশি)"><div class="row"><button id="signup">নতুন অ্যাকাউন্ট</button><button id="login" class="secondary">লগইন</button></div><p class="muted">নতুন অ্যাকাউন্টে ইমেইল নিশ্চিতকরণ লাগতে পারে।</p></section>
+<section id="app"><div class="card"><div class="row"><b id="welcome">স্বাগতম</b><button id="logout" class="secondary">লগআউট</button></div></div>
+<div class="card"><h3>নতুন চ্যাট / গ্রুপ</h3><input id="title" placeholder="চ্যাট বা গ্রুপের নাম"><input id="member" placeholder="সদস্যদের ইমেইল (কমা দিয়ে আলাদা করুন)"><button id="create">চ্যাট / গ্রুপ তৈরি করুন</button><div class="muted">একজন ইমেইল দিলে ব্যক্তিগত চ্যাট, একাধিক দিলে গ্রুপ তৈরি হবে।</div></div>
+<div class="card"><h3>আমার চ্যাট</h3><div id="conversations"></div></div>
+<div id="panel" class="card" style="display:none"><h3 id="heading">বার্তা</h3><div id="messages"></div><div class="row"><input id="body" placeholder="বার্তা লিখুন"><button id="send">পাঠান</button></div><div class="row"><button id="audio">অডিও কল</button><button id="video">ভিডিও কল</button></div><select id="callTarget" style="width:100%;padding:12px;margin:6px 0;border-radius:10px;background:#091d30;color:white"><option value="">কলের সদস্য নির্বাচন করুন</option></select><div id="callbox" class="muted">কল করতে সদস্য নির্বাচন করুন।</div><button id="endcall" class="secondary" style="display:none">কল শেষ করুন</button></div></section></main>
+<script type="module">
+import {createClient} from "https://esm.sh/@supabase/supabase-js@2.89.0";
+const sb=createClient("https://ptjfctkytbkyabbumyuj.supabase.co","sb_publishable_K7b9ekVplTpeo9tjTaEJ_A_y0-VOyBI");
+const el=id=>document.getElementById(id);let user=null,current=null,channel=null,callChannel=null,iceChannel=null,pc=null,localStream=null,activeCall=null,remoteId=null,remoteStream=null,seenCalls=new Set(),pendingIce=[],queuedLocalIce=[];
+const say=t=>el("status").textContent=t;
+const rtcConfig={iceServers:[{urls:"stun:stun.l.google.com:19302"}]};
+function showLocalPreview(kind){if(kind!=="video"||!localStream)return;let v=el("localVideo");if(!v){v=document.createElement("video");v.id="localVideo";v.autoplay=true;v.muted=true;v.playsInline=true;v.style="width:100%;max-width:220px;border-radius:12px";el("callbox").append(v);}v.srcObject=localStream;}
+async function profile(){await sb.from("profiles").upsert({id:user.id,display_name:user.user_metadata?.display_name||user.email.split("@")[0]},{onConflict:"id"});}
+function show(){el("auth").style.display=user?"none":"block";el("app").style.display=user?"block":"none";if(user){el("welcome").textContent=user.email;loadChats();watchIncoming();}}
+el("signup").onclick=async()=>{const email=el("email").value.trim(),password=el("password").value,name=el("name").value.trim();if(!email||password.length<6||!name){say("নাম, ইমেইল ও ৬ অক্ষরের পাসওয়ার্ড দিন।");return;}say("অ্যাকাউন্ট তৈরি হচ্ছে…");const {data,error}=await sb.auth.signUp({email,password,options:{data:{display_name:name}}});if(error)return say(error.message);if(data.session){user=data.user;await profile();show();say("অ্যাকাউন্ট তৈরি হয়েছে।");}else say("ইমেইল নিশ্চিত করে তারপর লগইন করুন।");};
+el("login").onclick=async()=>{say("লগইন হচ্ছে…");const {data,error}=await sb.auth.signInWithPassword({email:el("email").value.trim(),password:el("password").value});if(error)return say(error.message);user=data.user;await profile();show();say("লগইন সফল।");};
+el("logout").onclick=async()=>{await finishCall(false);await sb.auth.signOut();user=null;current=null;if(channel)await sb.removeChannel(channel);if(callChannel)await sb.removeChannel(callChannel);show();say("লগআউট হয়েছে।");};
+async function loadChats(){const {data,error}=await sb.from("conversation_members").select("conversation_id,conversations(id,title,is_group)").eq("user_id",user.id);if(error)return say("চ্যাট লোড: "+error.message);el("conversations").innerHTML="";(data||[]).forEach(x=>{const c=x.conversations;if(!c)return;const b=document.createElement("button");b.className="secondary";b.textContent=(c.title||"চ্যাট")+(c.is_group?" · গ্রুপ":"");b.onclick=()=>openChat(c);el("conversations").append(b);});if(!data?.length)el("conversations").textContent="এখনো কোনো চ্যাট নেই।";}
+el("create").onclick=async()=>{const emails=[...new Set(el("member").value.split(",").map(x=>x.trim().toLowerCase()).filter(Boolean))],title=el("title").value.trim();if(!emails.length)return say("অন্তত একজন সদস্যের নিবন্ধিত ইমেইল দিন।");say("চ্যাট তৈরি হচ্ছে…");const {data:c,error}=await sb.from("conversations").insert({title:title||(emails.length>1?"নতুন গ্রুপ":"নতুন চ্যাট"),is_group:emails.length>1,created_by:user.id}).select("id,title,is_group").single();if(error)return say(error.message);const {error:e}=await sb.from("conversation_members").insert({conversation_id:c.id,user_id:user.id});if(e)return say(e.message);for(const email of emails){const {error:a}=await sb.rpc("add_conversation_member_by_email",{p_conversation_id:c.id,p_email:email});if(a){await loadChats();return say("চ্যাট তৈরি হয়েছে, "+email+" যোগ হয়নি: "+a.message);}}el("title").value="";el("member").value="";await loadChats();openChat(c);say(c.is_group?"গ্রুপ তৈরি হয়েছে।":"চ্যাট তৈরি হয়েছে।");};
+function addMessage(m){if(!current||m.conversation_id!==current.id||el("messages").querySelector('[data-id="'+m.id+'"]'))return;const d=document.createElement("div");d.className="msg"+(m.sender_id===user.id?" mine":"");d.dataset.id=m.id;d.textContent=m.body||"";el("messages").append(d);el("messages").scrollTop=el("messages").scrollHeight;}
+async function loadCallTargets(){const {data,error}=await sb.rpc("get_conversation_members",{p_conversation_id:current.id});if(error){say(error.message);return;}const sel=el("callTarget");sel.innerHTML="";(data||[]).filter(m=>m.user_id!==user.id).forEach(m=>{const o=document.createElement("option");o.value=m.user_id;o.textContent=m.display_name||"Miazi Calling সদস্য";sel.append(o);});if(!sel.options.length){const o=document.createElement("option");o.value="";o.textContent="অন্য সদস্য নেই";sel.append(o);}}
+async function openChat(c){current=c;el("panel").style.display="block";el("heading").textContent=c.title||"বার্তা";if(channel)await sb.removeChannel(channel);el("messages").innerHTML="";const {data,error}=await sb.from("messages").select("id,conversation_id,sender_id,body,created_at").eq("conversation_id",c.id).order("created_at");if(error)say(error.message);(data||[]).forEach(addMessage);await loadCallTargets();channel=sb.channel("miazi-"+c.id).on("postgres_changes",{event:"INSERT",schema:"public",table:"messages",filter:"conversation_id=eq."+c.id},p=>addMessage(p.new)).subscribe();}
+el("send").onclick=async()=>{const body=el("body").value.trim();if(!body||!current)return;const {error}=await sb.from("messages").insert({conversation_id:current.id,sender_id:user.id,body,message_type:"text"});if(error)return say(error.message);el("body").value="";};
+async function startCall(kind){
+ if(!current)return say("আগে একটি চ্যাট খুলুন।");
+ if(pc)return say("একটি কল ইতিমধ্যে চলছে।");
+ const {data:members,error}=await sb.rpc("get_conversation_members",{p_conversation_id:current.id});
+ if(error)return say(error.message);
+ const target=el("callTarget").value||(members||[]).map(x=>x.user_id).find(x=>x!==user.id);
+ if(!target)return say("এই চ্যাটে অন্য কোনো সদস্য নেই।");
+ remoteId=target;
+ try{
+  localStream=await navigator.mediaDevices.getUserMedia({audio:true,video:kind==="video"});showLocalPreview(kind);
+  pc=new RTCPeerConnection(rtcConfig);remoteStream=new MediaStream();
+  localStream.getTracks().forEach(t=>pc.addTrack(t,localStream));
+  pc.ontrack=e=>{e.streams[0].getTracks().forEach(t=>remoteStream.addTrack(t));let a=el("remoteAudio");if(!a){a=document.createElement("audio");a.id="remoteAudio";a.autoplay=true;a.playsInline=true;el("callbox").append(a);}a.srcObject=remoteStream;if(kind==="video"){let v=el("remoteVideo");if(!v){v=document.createElement("video");v.id="remoteVideo";v.autoplay=true;v.playsInline=true;v.style="width:100%;border-radius:12px";el("callbox").append(v);}v.srcObject=remoteStream;}};
+  pc.onicecandidate=async e=>{if(e.candidate){if(activeCall)await sb.from("call_ice_candidates").insert({call_id:activeCall,sender_id:user.id,candidate:e.candidate.toJSON()});else queuedLocalIce.push(e.candidate.toJSON());}};
+  const offer=await pc.createOffer();await pc.setLocalDescription(offer);
+  const {data:call,error:ce}=await sb.from("call_sessions").insert({conversation_id:current.id,caller_id:user.id,callee_id:target,call_type:kind,status:"ringing",offer_sdp:JSON.stringify(pc.localDescription)}).select("id").single();
+  if(ce)throw ce;activeCall=call.id;for(const candidate of queuedLocalIce.splice(0))await sb.from("call_ice_candidates").insert({call_id:activeCall,sender_id:user.id,candidate});watchCall(call.id,kind);el("callbox").textContent="কল করা হচ্ছে… অপর সদস্যকে কল গ্রহণ করতে হবে।";el("endcall").style.display="block";
+ }catch(e){await finishCall(false);say("কল শুরু হয়নি: "+(e.message||e));}
+}
+async function watchCall(id,kind){
+ if(callChannel)await sb.removeChannel(callChannel);
+ callChannel=sb.channel("call-"+id).on("postgres_changes",{event:"UPDATE",schema:"public",table:"call_sessions",filter:"id=eq."+id},async p=>{
+  const row=p.new;
+  if(row.status==="accepted"&&row.answer_sdp&&pc&&pc.signalingState!=="stable"){try{await pc.setRemoteDescription(JSON.parse(row.answer_sdp));await flushIce();el("callbox").textContent="কল সংযুক্ত হয়েছে।";}catch(e){say("কল সংযোগে সমস্যা: "+e.message);}}
+  if(row.status==="ended"||row.status==="rejected"||row.status==="missed"){say("কল শেষ হয়েছে।");await finishCall(false);}
+ }).subscribe();
+ iceChannel=sb.channel("ice-"+id).on("postgres_changes",{event:"INSERT",schema:"public",table:"call_ice_candidates",filter:"call_id=eq."+id},async p=>{if(p.new.sender_id!==user.id)await addIce(p.new.candidate);}).subscribe();
+ // Re-read call state after subscribing so a fast answer cannot be missed.
+ const {data:latestCall}=await sb.from("call_sessions").select("status,answer_sdp").eq("id",id).maybeSingle();
+ if(latestCall?.status==="accepted"&&latestCall.answer_sdp&&pc&&pc.signalingState!=="stable"&&!pc.remoteDescription){try{await pc.setRemoteDescription(JSON.parse(latestCall.answer_sdp));await flushIce();el("callbox").textContent="কল সংযুক্ত হয়েছে।";}catch(e){say("কল সংযোগে সমস্যা: "+e.message);}}
+ const {data:existingIce}=await sb.from("call_ice_candidates").select("sender_id,candidate").eq("call_id",id);for(const row of existingIce||[])if(row.sender_id!==user.id)await addIce(row.candidate);
+}
+async function addIce(candidate){if(!pc||!pc.remoteDescription){pendingIce.push(candidate);return;}try{await pc.addIceCandidate(new RTCIceCandidate(candidate));}catch(e){console.warn(e);}}
+async function flushIce(){for(const c of pendingIce.splice(0))await addIce(c);}
+async function watchIncoming(){
+ if(callChannel)await sb.removeChannel(callChannel);
+ callChannel=sb.channel("incoming-"+user.id).on("postgres_changes",{event:"INSERT",schema:"public",table:"call_sessions",filter:"callee_id=eq."+user.id},p=>{const c=p.new;if(c.status==="ringing"&&!seenCalls.has(c.id)){seenCalls.add(c.id);showIncoming(c);}}).subscribe();
+}
+async function showIncoming(c){const {data:conv}=await sb.from("conversations").select("id,title,is_group").eq("id",c.conversation_id).single();if(conv)await openChat(conv);const box=el("callbox");if(!box)return;box.textContent="অপর সদস্য "+(c.call_type==="video"?"ভিডিও":"অডিও")+" কল করছেন।";const b=document.createElement("button");b.textContent="কল গ্রহণ করুন";b.onclick=()=>acceptCall(c);box.append(b);el("endcall").style.display="block";activeCall=c.id;watchCall(c.id,c.call_type);}
+async function acceptCall(c){
+ try{
+  const {data:row,error}=await sb.from("call_sessions").select("*").eq("id",c.id).single();if(error)throw error;
+  const {data:conv}=await sb.from("conversations").select("id,title,is_group").eq("id",row.conversation_id).single();if(conv)await openChat(conv);
+  localStream=await navigator.mediaDevices.getUserMedia({audio:true,video:row.call_type==="video"});showLocalPreview(row.call_type);
+  pc=new RTCPeerConnection(rtcConfig);remoteStream=new MediaStream();localStream.getTracks().forEach(t=>pc.addTrack(t,localStream));
+  pc.ontrack=e=>{e.streams[0].getTracks().forEach(t=>remoteStream.addTrack(t));let a=el("remoteAudio");if(!a){a=document.createElement("audio");a.id="remoteAudio";a.autoplay=true;a.playsInline=true;el("callbox").append(a);}a.srcObject=remoteStream;if(row.call_type==="video"){let v=document.createElement("video");v.autoplay=true;v.playsInline=true;v.style="width:100%;border-radius:12px";v.srcObject=remoteStream;el("callbox").append(v);}};
+  pc.onicecandidate=async e=>{if(e.candidate)await sb.from("call_ice_candidates").insert({call_id:c.id,sender_id:user.id,candidate:e.candidate.toJSON()});};
+  activeCall=c.id;remoteId=row.caller_id;await pc.setRemoteDescription(JSON.parse(row.offer_sdp));await flushIce();const answer=await pc.createAnswer();await pc.setLocalDescription(answer);
+  const {error:up}=await sb.from("call_sessions").update({answer_sdp:JSON.stringify(pc.localDescription),status:"accepted"}).eq("id",c.id);if(up)throw up;
+  el("callbox").textContent="কল সংযুক্ত হচ্ছে…";watchCall(c.id,row.call_type);el("endcall").style.display="block";
+ }catch(e){say("কল গ্রহণ করা যায়নি: "+(e.message||e));await finishCall(false);}
+}
+async function finishCall(update=true){
+ const id=activeCall;activeCall=null;
+ if(update&&id&&user)await sb.from("call_sessions").update({status:"ended",ended_at:new Date().toISOString()}).eq("id",id);
+ if(pc){pc.close();pc=null;}if(localStream){localStream.getTracks().forEach(t=>t.stop());localStream=null;}
+ if(callChannel){await sb.removeChannel(callChannel);callChannel=null;}if(iceChannel){await sb.removeChannel(iceChannel);iceChannel=null;}
+ pendingIce=[];remoteId=null;el("endcall").style.display="none";if(el("callbox"))el("callbox").textContent="কল শেষ হয়েছে।";
+ const a=el("remoteAudio");if(a)a.remove();const v=el("remoteVideo");if(v)v.remove();const lv=el("localVideo");if(lv)lv.remove();if(user)watchIncoming();
+}
+el("audio").onclick=()=>startCall("audio");el("video").onclick=()=>startCall("video");el("endcall").onclick=()=>finishCall(true);
+sb.auth.getSession().then(async({data})=>{user=data.session?.user||null;if(user)await profile();show();say(user?"Miazi Calling চালু।":"ইমেইল দিয়ে অ্যাকাউন্ট খুলুন বা লগইন করুন।");});
+sb.auth.onAuthStateChange((_e,s)=>{user=s?.user||null;show();});
+if("serviceWorker"in navigator)navigator.serviceWorker.register("./sw.js",{scope:"./"}).catch(()=>{});
+</script></body></html>
