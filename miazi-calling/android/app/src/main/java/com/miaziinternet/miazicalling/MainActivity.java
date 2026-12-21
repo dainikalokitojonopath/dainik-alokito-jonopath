@@ -4,17 +4,17 @@ import android.Manifest;
 import android.app.Activity;
 import android.content.pm.PackageManager;
 import android.database.Cursor;
+import android.os.Bundle;
 import android.provider.ContactsContract;
 import android.webkit.JavascriptInterface;
-import org.json.JSONArray;
-import org.json.JSONObject;
-import android.os.Bundle;
 import android.webkit.PermissionRequest;
 import android.webkit.WebChromeClient;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.Toast;
+import org.json.JSONArray;
+import org.json.JSONObject;
 
 public class MainActivity extends Activity {
     private static final int MEDIA_PERMISSION_REQUEST = 42;
@@ -69,12 +69,58 @@ public class MainActivity extends Activity {
         webView.loadUrl("https://dainikalokitojonopath.github.io/dainik-alokito-jonopath/miazi-calling/");
     }
 
+    private class ContactsBridge {
+        @JavascriptInterface
+        public void pickContacts() {
+            runOnUiThread(() -> {
+                if (checkSelfPermission(Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) {
+                    requestPermissions(new String[]{Manifest.permission.READ_CONTACTS}, CONTACTS_PERMISSION_REQUEST);
+                } else {
+                    sendContactsToPage();
+                }
+            });
+        }
+    }
+
+    private void sendContactsToPage() {
+        JSONArray list = new JSONArray();
+        Cursor cursor = null;
+        try {
+            cursor = getContentResolver().query(
+                ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
+                new String[]{ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME, ContactsContract.CommonDataKinds.Phone.NUMBER},
+                null, null, ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME + " ASC"
+            );
+            if (cursor != null) {
+                int nameCol = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME);
+                int numberCol = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.NUMBER);
+                while (cursor.moveToNext()) {
+                    JSONObject item = new JSONObject();
+                    item.put("name", nameCol >= 0 ? cursor.getString(nameCol) : "");
+                    item.put("phone", numberCol >= 0 ? cursor.getString(numberCol) : "");
+                    list.put(item);
+                }
+            }
+        } catch (Exception e) {
+            Toast.makeText(this, "কন্ট্যাক্ট পড়া যায়নি।", Toast.LENGTH_LONG).show();
+        } finally {
+            if (cursor != null) cursor.close();
+        }
+        final String payload = list.toString();
+        runOnUiThread(() -> webView.evaluateJavascript(
+            "window.onMiaziContacts && window.onMiaziContacts(" + JSONObject.quote(payload) + ");", null
+        ));
+    }
+
     @Override
     public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
         if (requestCode == CONTACTS_PERMISSION_REQUEST) {
-            if (grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED) sendContactsToPage();
-            else webView.evaluateJavascript("window.onMiaziContacts && window.onMiaziContacts(\\"[]\\")", null);
+            if (grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+                sendContactsToPage();
+            } else {
+                webView.evaluateJavascript("window.onMiaziContacts && window.onMiaziContacts(\"[]\")", null);
+            }
             return;
         }
         if (requestCode == MEDIA_PERMISSION_REQUEST && pendingRequest != null) {
