@@ -172,7 +172,7 @@ async function startCall(kind){
   remoteId=target;
   if(!navigator.mediaDevices?.getUserMedia)throw new Error("এই অ্যাপে মাইক্রোফোন চালু করা যাচ্ছে না। Chrome-এ ওয়েবসাইট খুলে চেষ্টা করুন।");
   box.textContent="মাইক্রোফোনের অনুমতি অপেক্ষা করছে…";
-  localStream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true},video:kind==="video"});
+  localStream=await navigator.mediaDevices.getUserMedia({audio:true,video:kind==="video"});
   showLocalPreview(kind);
   pc=new RTCPeerConnection(rtcConfig);remoteStream=new MediaStream();
   localStream.getTracks().forEach(t=>pc.addTrack(t,localStream));
@@ -232,7 +232,7 @@ async function acceptCall(c){
   // Do not wait for chat history/presence loading before answering a call.
   if(box)box.textContent="মাইক্রোফোন/ক্যামেরার অনুমতি নেওয়া হচ্ছে…";
   // Open the microphone independently so a camera/WebView failure cannot block an audio answer.
-  localStream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true},video:false});
+  localStream=await navigator.mediaDevices.getUserMedia({audio:true,video:false});
   let cameraNote="";
   if(row.call_type==="video"){
    try{
