@@ -201,7 +201,7 @@ async function acceptCall(c){
  try{
   const {data:row,error}=await sb.from("call_sessions").select("*").eq("id",c.id).single();if(error)throw error;
   if(!row.offer_sdp)throw new Error("কলের প্রাথমিক সংযোগ তথ্য পাওয়া যায়নি।");
-  const {data:conv}=await sb.from("conversations").select("id,title,is_group").eq("id",row.conversation_id).single();if(conv)await openChat(conv);
+  // Do not wait for chat history/presence loading before answering a call.
   if(box)box.textContent="মাইক্রোফোন/ক্যামেরার অনুমতি নেওয়া হচ্ছে…";
   localStream=await navigator.mediaDevices.getUserMedia({audio:true,video:row.call_type==="video"});showLocalPreview(row.call_type);
   pc=new RTCPeerConnection(rtcConfig);remoteStream=new MediaStream();localStream.getTracks().forEach(t=>pc.addTrack(t,localStream));
