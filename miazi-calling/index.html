@@ -63,7 +63,12 @@ async function addIce(candidate){if(!pc||!pc.remoteDescription){pendingIce.push(
 async function flushIce(){for(const c of pendingIce.splice(0))await addIce(c);}
 async function watchIncoming(){
  if(callChannel)await sb.removeChannel(callChannel);
+ // Subscribe first, then fetch ringing calls already waiting. This covers users
+ // who open the app after the caller has started ringing.
  callChannel=sb.channel("incoming-"+user.id).on("postgres_changes",{event:"INSERT",schema:"public",table:"call_sessions",filter:"callee_id=eq."+user.id},p=>{const c=p.new;if(c.status==="ringing"&&!seenCalls.has(c.id)){seenCalls.add(c.id);showIncoming(c);}}).subscribe();
+ const {data,error}=await sb.from("call_sessions").select("id,conversation_id,caller_id,callee_id,call_type,status,offer_sdp").eq("callee_id",user.id).eq("status","ringing").order("started_at",{ascending:false});
+ if(error){console.warn("Pending incoming calls could not be loaded:",error.message);return;}
+ for(const c of data||[]){if(!seenCalls.has(c.id)){seenCalls.add(c.id);await showIncoming(c);}}
 }
 async function showIncoming(c){const {data:conv}=await sb.from("conversations").select("id,title,is_group").eq("id",c.conversation_id).single();if(conv)await openChat(conv);const box=el("callbox");if(!box)return;box.textContent="অপর সদস্য "+(c.call_type==="video"?"ভিডিও":"অডিও")+" কল করছেন।";const b=document.createElement("button");b.textContent="কল গ্রহণ করুন";b.onclick=()=>acceptCall(c);box.append(b);el("endcall").style.display="block";activeCall=c.id;watchCall(c.id,c.call_type);}
 async function acceptCall(c){
