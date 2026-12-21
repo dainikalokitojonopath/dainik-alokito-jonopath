@@ -6,5 +6,17 @@
   "display": "standalone",
   "background_color": "#091827",
   "theme_color": "#102b46",
-  "description": "Connect Everyone, Everywhere"
+  "description": "Connect Everyone, Everywhere",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ],
+  "categories": [
+    "communication",
+    "social"
+  ]
 }
