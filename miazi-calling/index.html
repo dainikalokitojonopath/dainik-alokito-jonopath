@@ -39,7 +39,7 @@ button{background:var(--wa2);color:white;font-weight:700;cursor:pointer}
 <script type="module">
 import {createClient} from "https://esm.sh/@supabase/supabase-js@2.89.0";
 const sb=createClient("https://ptjfctkytbkyabbumyuj.supabase.co","sb_publishable_K7b9ekVplTpeo9tjTaEJ_A_y0-VOyBI");
-const el=id=>document.getElementById(id);let user=null,current=null,channel=null,callChannel=null,iceChannel=null,pc=null,localStream=null,activeCall=null,remoteId=null,remoteStream=null,seenCalls=new Set(),pendingIce=[],queuedLocalIce=[],typingTimer=null,typingClearTimer=null,typingUsers=new Set(),profileReady=false,ringContext=null,ringTimer=null,ringOscillators=new Set(),cameraTestStream=null;
+const el=id=>document.getElementById(id);let user=null,current=null,channel=null,callChannel=null,iceChannel=null,pc=null,localStream=null,activeCall=null,remoteId=null,remoteStream=null,seenCalls=new Set(),pendingIce=[],queuedLocalIce=[],typingTimer=null,typingClearTimer=null,typingUsers=new Set(),profileReady=false,ringContext=null,ringTimer=null,ringOscillators=new Set(),cameraTestStream=null,incomingPollTimer=null;
 const say=t=>el("status").textContent=t;
 const rtcConfig={iceServers:[{urls:"stun:stun.l.google.com:19302"}]};
 function stopRingtone(){
@@ -209,14 +209,17 @@ async function watchCall(id,kind){
 }
 async function addIce(candidate){if(!pc||!pc.remoteDescription){pendingIce.push(candidate);return;}try{await pc.addIceCandidate(new RTCIceCandidate(candidate));}catch(e){console.warn(e);}}
 async function flushIce(){for(const c of pendingIce.splice(0))await addIce(c);}
-async function watchIncoming(){
- if(callChannel)await sb.removeChannel(callChannel);
- // Subscribe first, then fetch ringing calls already waiting. This covers users
- // who open the app after the caller has started ringing.
- callChannel=sb.channel("incoming-"+user.id).on("postgres_changes",{event:"INSERT",schema:"public",table:"call_sessions",filter:"callee_id=eq."+user.id},p=>{const c=p.new;if(c.status==="ringing"&&!seenCalls.has(c.id)){seenCalls.add(c.id);showIncoming(c);}}).subscribe();
+async function refreshIncomingCalls(){
+ if(!user)return;
  const {data,error}=await sb.from("call_sessions").select("id,conversation_id,caller_id,callee_id,call_type,status,offer_sdp").eq("callee_id",user.id).eq("status","ringing").order("started_at",{ascending:false});
  if(error){console.warn("Pending incoming calls could not be loaded:",error.message);return;}
  for(const c of data||[]){if(!seenCalls.has(c.id)){seenCalls.add(c.id);await showIncoming(c);}}
+}
+async function watchIncoming(){
+ if(callChannel)await sb.removeChannel(callChannel);
+ callChannel=sb.channel("incoming-"+user.id).on("postgres_changes",{event:"INSERT",schema:"public",table:"call_sessions",filter:"callee_id=eq."+user.id},p=>{const c=p.new;if(c.status==="ringing"&&!seenCalls.has(c.id)){seenCalls.add(c.id);showIncoming(c);}}).subscribe(status=>{if(status!=="SUBSCRIBED")console.warn("Incoming-call realtime status:",status);});
+ await refreshIncomingCalls();
+ if(!incomingPollTimer)incomingPollTimer=setInterval(refreshIncomingCalls,5000);
 }
 async function showIncoming(c){const {data:conv}=await sb.from("conversations").select("id,title,is_group").eq("id",c.conversation_id).single();if(conv)await openChat(conv);const box=el("callbox");if(!box)return;box.textContent="অপর সদস্য "+(c.call_type==="video"?"ভিডিও":"অডিও")+" কল করছেন।";const b=document.createElement("button");b.textContent="কল গ্রহণ করুন";b.onclick=()=>acceptCall(c);box.append(b);const reject=document.createElement("button");reject.textContent="কল প্রত্যাখ্যান করুন";reject.className="secondary";reject.onclick=async()=>{stopRingtone();await sb.from("call_sessions").update({status:"rejected",ended_at:new Date().toISOString()}).eq("id",c.id);await finishCall(false);};box.append(reject);el("endcall").style.display="block";activeCall=c.id;startRingtone();watchCall(c.id,c.call_type);}
 async function acceptCall(c){
