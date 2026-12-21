@@ -39,9 +39,35 @@ button{background:var(--wa2);color:white;font-weight:700;cursor:pointer}
 <script type="module">
 import {createClient} from "https://esm.sh/@supabase/supabase-js@2.89.0";
 const sb=createClient("https://ptjfctkytbkyabbumyuj.supabase.co","sb_publishable_K7b9ekVplTpeo9tjTaEJ_A_y0-VOyBI");
-const el=id=>document.getElementById(id);let user=null,current=null,channel=null,callChannel=null,iceChannel=null,pc=null,localStream=null,activeCall=null,remoteId=null,remoteStream=null,seenCalls=new Set(),pendingIce=[],queuedLocalIce=[],typingTimer=null,typingClearTimer=null,typingUsers=new Set(),profileReady=false;
+const el=id=>document.getElementById(id);let user=null,current=null,channel=null,callChannel=null,iceChannel=null,pc=null,localStream=null,activeCall=null,remoteId=null,remoteStream=null,seenCalls=new Set(),pendingIce=[],queuedLocalIce=[],typingTimer=null,typingClearTimer=null,typingUsers=new Set(),profileReady=false,ringContext=null,ringTimer=null,ringOscillators=new Set();
 const say=t=>el("status").textContent=t;
 const rtcConfig={iceServers:[{urls:"stun:stun.l.google.com:19302"}]};
+function stopRingtone(){
+ if(ringTimer){clearInterval(ringTimer);ringTimer=null;}
+ for(const osc of ringOscillators){try{osc.stop();}catch(e){}}
+ ringOscillators.clear();
+}
+async function startRingtone(){
+ stopRingtone();
+ try{
+  const AudioCtx=window.AudioContext||window.webkitAudioContext;
+  if(!AudioCtx)return;
+  if(!ringContext)ringContext=new AudioCtx();
+  if(ringContext.state==="suspended")await ringContext.resume();
+  const ringOnce=()=>{
+   if(!ringContext||ringContext.state!=="running")return;
+   const osc=ringContext.createOscillator(),gain=ringContext.createGain();
+   osc.type="sine";osc.frequency.value=880;gain.gain.setValueAtTime(0.0001,ringContext.currentTime);
+   gain.gain.exponentialRampToValueAtTime(0.16,ringContext.currentTime+0.04);
+   gain.gain.setValueAtTime(0.16,ringContext.currentTime+0.42);
+   gain.gain.exponentialRampToValueAtTime(0.0001,ringContext.currentTime+0.52);
+   osc.connect(gain);gain.connect(ringContext.destination);ringOscillators.add(osc);
+   osc.onended=()=>{ringOscillators.delete(osc);try{osc.disconnect();gain.disconnect();}catch(e){}};
+   osc.start();osc.stop(ringContext.currentTime+0.54);
+  };
+  ringOnce();ringTimer=setInterval(ringOnce,1500);
+ }catch(e){console.warn("Ringtone could not start:",e);}
+}
 function showLocalPreview(kind){if(kind!=="video"||!localStream)return;let v=el("localVideo");if(!v){v=document.createElement("video");v.id="localVideo";v.autoplay=true;v.muted=true;v.playsInline=true;v.style="width:100%;max-width:220px;border-radius:12px";el("callbox").append(v);}v.srcObject=localStream;}
 async function profile(){const {data:p,error}=await sb.from("profiles").select("display_name,phone,email").eq("id",user.id).maybeSingle();if(error){say("প্রোফাইল পড়া যায়নি: "+error.message);return false;}profileReady=!!(p?.display_name&&p?.phone&&p?.email);if(el("profileName")){el("profileName").value=p?.display_name||"";el("profilePhone").value=p?.phone||"";el("profileEmail").value=p?.email||"";}return profileReady;}
 function show(){el("auth").style.display=user&&!profileReady?"block":"none";el("app").style.display=user&&profileReady?"block":"none";if(user&&profileReady){el("welcome").textContent=el("profileName").value||"স্বাগতম";loadChats();watchIncoming();}}
@@ -142,8 +168,9 @@ async function watchIncoming(){
  if(error){console.warn("Pending incoming calls could not be loaded:",error.message);return;}
  for(const c of data||[]){if(!seenCalls.has(c.id)){seenCalls.add(c.id);await showIncoming(c);}}
 }
-async function showIncoming(c){const {data:conv}=await sb.from("conversations").select("id,title,is_group").eq("id",c.conversation_id).single();if(conv)await openChat(conv);const box=el("callbox");if(!box)return;box.textContent="অপর সদস্য "+(c.call_type==="video"?"ভিডিও":"অডিও")+" কল করছেন।";const b=document.createElement("button");b.textContent="কল গ্রহণ করুন";b.onclick=()=>acceptCall(c);box.append(b);el("endcall").style.display="block";activeCall=c.id;watchCall(c.id,c.call_type);}
+async function showIncoming(c){const {data:conv}=await sb.from("conversations").select("id,title,is_group").eq("id",c.conversation_id).single();if(conv)await openChat(conv);const box=el("callbox");if(!box)return;box.textContent="অপর সদস্য "+(c.call_type==="video"?"ভিডিও":"অডিও")+" কল করছেন।";const b=document.createElement("button");b.textContent="কল গ্রহণ করুন";b.onclick=()=>acceptCall(c);box.append(b);const reject=document.createElement("button");reject.textContent="কল প্রত্যাখ্যান করুন";reject.className="secondary";reject.onclick=async()=>{stopRingtone();await sb.from("call_sessions").update({status:"rejected",ended_at:new Date().toISOString()}).eq("id",c.id);await finishCall(false);};box.append(reject);el("endcall").style.display="block";activeCall=c.id;startRingtone();watchCall(c.id,c.call_type);}
 async function acceptCall(c){
+ stopRingtone();
  try{
   const {data:row,error}=await sb.from("call_sessions").select("*").eq("id",c.id).single();if(error)throw error;
   const {data:conv}=await sb.from("conversations").select("id,title,is_group").eq("id",row.conversation_id).single();if(conv)await openChat(conv);
@@ -157,6 +184,7 @@ async function acceptCall(c){
  }catch(e){say("কল গ্রহণ করা যায়নি: "+(e.message||e));await finishCall(false);}
 }
 async function finishCall(update=true){
+ stopRingtone();
  const id=activeCall;activeCall=null;
  if(update&&id&&user)await sb.from("call_sessions").update({status:"ended",ended_at:new Date().toISOString()}).eq("id",id);
  if(pc){pc.close();pc=null;}if(localStream){localStream.getTracks().forEach(t=>t.stop());localStream=null;}
