@@ -247,7 +247,16 @@ async function bootMiazi(){
  const {data,error}=await sb.auth.getSession();
  if(error){say("অ্যাকাউন্ট যাচাই করা যায়নি: "+error.message);return;}
  user=data.session?.user||null;
- if(user)await profile();else profileReady=false;
+ if(user){
+  const {data:verified,error:verifyError}=await sb.auth.getUser();
+  if(verifyError||!verified?.user){
+   await sb.auth.signOut({scope:"local"});
+   user=null;profileReady=false;
+  }else{
+   user=verified.user;
+   await profile();
+  }
+ }else profileReady=false;
  show();
  say(user?(profileReady?"Miazi Calling চালু হয়েছে।":"আপনার প্রোফাইল সম্পূর্ণ করুন।"):"আপনার অ্যাকাউন্টে ঢুকতে ইমেইল ও পাসওয়ার্ড লিখুন।");
 }
