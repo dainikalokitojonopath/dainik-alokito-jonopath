@@ -197,17 +197,21 @@ async function watchIncoming(){
 async function showIncoming(c){const {data:conv}=await sb.from("conversations").select("id,title,is_group").eq("id",c.conversation_id).single();if(conv)await openChat(conv);const box=el("callbox");if(!box)return;box.textContent="অপর সদস্য "+(c.call_type==="video"?"ভিডিও":"অডিও")+" কল করছেন।";const b=document.createElement("button");b.textContent="কল গ্রহণ করুন";b.onclick=()=>acceptCall(c);box.append(b);const reject=document.createElement("button");reject.textContent="কল প্রত্যাখ্যান করুন";reject.className="secondary";reject.onclick=async()=>{stopRingtone();await sb.from("call_sessions").update({status:"rejected",ended_at:new Date().toISOString()}).eq("id",c.id);await finishCall(false);};box.append(reject);el("endcall").style.display="block";activeCall=c.id;startRingtone();watchCall(c.id,c.call_type);}
 async function acceptCall(c){
  stopRingtone();
+ const box=el("callbox");if(box)box.textContent="কল গ্রহণ করা হচ্ছে… মাইক্রোফোন ও ক্যামেরা চালু হচ্ছে।";
  try{
   const {data:row,error}=await sb.from("call_sessions").select("*").eq("id",c.id).single();if(error)throw error;
+  if(!row.offer_sdp)throw new Error("কলের প্রাথমিক সংযোগ তথ্য পাওয়া যায়নি।");
   const {data:conv}=await sb.from("conversations").select("id,title,is_group").eq("id",row.conversation_id).single();if(conv)await openChat(conv);
+  if(box)box.textContent="মাইক্রোফোন/ক্যামেরার অনুমতি নেওয়া হচ্ছে…";
   localStream=await navigator.mediaDevices.getUserMedia({audio:true,video:row.call_type==="video"});showLocalPreview(row.call_type);
   pc=new RTCPeerConnection(rtcConfig);remoteStream=new MediaStream();localStream.getTracks().forEach(t=>pc.addTrack(t,localStream));
-  pc.ontrack=e=>{e.streams[0].getTracks().forEach(t=>remoteStream.addTrack(t));let a=el("remoteAudio");if(!a){a=document.createElement("audio");a.id="remoteAudio";a.autoplay=true;a.playsInline=true;el("callbox").append(a);}a.srcObject=remoteStream;if(row.call_type==="video"){let v=document.createElement("video");v.autoplay=true;v.playsInline=true;v.style="width:100%;border-radius:12px";v.srcObject=remoteStream;el("callbox").append(v);}};
-  pc.onicecandidate=async e=>{if(e.candidate)await sb.from("call_ice_candidates").insert({call_id:c.id,sender_id:user.id,candidate:e.candidate.toJSON()});};
-  activeCall=c.id;remoteId=row.caller_id;await pc.setRemoteDescription(JSON.parse(row.offer_sdp));await flushIce();const answer=await pc.createAnswer();await pc.setLocalDescription(answer);
-  const {error:up}=await sb.from("call_sessions").update({answer_sdp:JSON.stringify(pc.localDescription),status:"accepted"}).eq("id",c.id);if(up)throw up;
-  el("callbox").textContent="কল সংযুক্ত হচ্ছে…";watchCall(c.id,row.call_type);el("endcall").style.display="block";
- }catch(e){say("কল গ্রহণ করা যায়নি: "+(e.message||e));await finishCall(false);}
+  pc.ontrack=e=>{e.streams[0].getTracks().forEach(t=>remoteStream.addTrack(t));let a=el("remoteAudio");if(!a){a=document.createElement("audio");a.id="remoteAudio";a.autoplay=true;a.playsInline=true;el("callbox").append(a);}a.srcObject=remoteStream;a.play().catch(()=>{say("অডিও চালাতে স্ক্রিনে একবার চাপ দিন।");});if(row.call_type==="video"){let v=el("remoteVideo");if(!v){v=document.createElement("video");v.id="remoteVideo";v.autoplay=true;v.playsInline=true;v.style="width:100%;border-radius:12px";el("callbox").append(v);}v.srcObject=remoteStream;v.play().catch(()=>{});}};
+  pc.onicecandidate=async e=>{if(e.candidate){const {error:iceError}=await sb.from("call_ice_candidates").insert({call_id:c.id,sender_id:user.id,candidate:e.candidate.toJSON()});if(iceError)say("নেটওয়ার্ক সংযোগের তথ্য পাঠানো যায়নি: "+iceError.message);}};
+  activeCall=c.id;remoteId=row.caller_id;if(box)box.textContent="অপর পক্ষের সঙ্গে নিরাপদ সংযোগ তৈরি হচ্ছে…";
+  await pc.setRemoteDescription(JSON.parse(row.offer_sdp));await flushIce();const answer=await pc.createAnswer();await pc.setLocalDescription(answer);
+  const {data:updated,error:up}=await sb.from("call_sessions").update({answer_sdp:JSON.stringify(pc.localDescription),status:"accepted"}).eq("id",c.id).select("id,status").maybeSingle();if(up)throw up;if(!updated)throw new Error("কল গ্রহণের অনুমতি ডেটাবেসে পাওয়া যায়নি। সদস্য/নিরাপত্তা অনুমতি পরীক্ষা করতে হবে।");
+  if(box)box.textContent="কল সংযুক্ত হচ্ছে… অপর পক্ষের অডিও/ভিডিও আসার অপেক্ষায়।";watchCall(c.id,row.call_type);el("endcall").style.display="block";
+ }catch(e){const msg=e?.name==="NotAllowedError"?"মাইক্রোফোন বা ক্যামেরার অনুমতি বন্ধ আছে।":e?.message||String(e);say("কল গ্রহণ করা যায়নি: "+msg);await finishCall(false);}
 }
 async function finishCall(update=true){
  stopRingtone();
