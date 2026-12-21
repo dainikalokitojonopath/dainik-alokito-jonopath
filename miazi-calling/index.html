@@ -153,14 +153,16 @@ async function bootMiazi(){
  if(error){say("অ্যাকাউন্ট যাচাই করা যায়নি: "+error.message);return;}
  user=data.session?.user||null;
  if(!user){
-  say("অটো গেস্ট অ্যাকাউন্ট তৈরি হচ্ছে…");
-  const {data:guest,error:guestError}=await sb.auth.signInAnonymously({options:{data:{display_name:"Miazi অতিথি"}}});
-  if(guestError){el("auth").style.display="block";el("app").style.display="none";say("অটো অ্যাকাউন্ট চালু হয়নি। Supabase-এ Anonymous Sign-Ins চালু করতে হবে। "+guestError.message);return;}
+  say("স্বয়ংক্রিয় অ্যাকাউন্ট সেশন তৈরি হচ্ছে…");
+  const {data:guest,error:guestError}=await sb.auth.signInAnonymously({options:{data:{display_name:"Miazi সদস্য"}}});
+  if(guestError){el("auth").style.display="block";el("app").style.display="none";say("অ্যাকাউন্ট চালু হয়নি। Supabase-এ Anonymous Sign-Ins চালু করতে হবে। "+guestError.message);return;}
   user=guest.user;
  }
- await profile();show();say("Miazi Calling চালু হয়েছে। আপনাকে স্বয়ংক্রিয়ভাবে প্রবেশ করানো হয়েছে।");
+ await profile();
+ show();
+ say(profileReady?"Miazi Calling চালু হয়েছে।":"প্রথমবার নাম, মোবাইল ও ইমেইল দিয়ে অ্যাকাউন্ট তৈরি করুন।");
 }
-sb.auth.onAuthStateChange((_e,s)=>{user=s?.user||null;if(user)show();});
+sb.auth.onAuthStateChange((_e,s)=>{user=s?.user||null;});
 bootMiazi();
 if("serviceWorker"in navigator)navigator.serviceWorker.register("./sw.js",{scope:"./"}).catch(()=>{});
 </script></body></html>
