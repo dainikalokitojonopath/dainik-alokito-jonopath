@@ -2,7 +2,12 @@ package com.miaziinternet.miazicalling;
 
 import android.Manifest;
 import android.app.Activity;
-import android.content.pm.PackageManager;\nimport android.database.Cursor;\nimport android.provider.ContactsContract;\nimport android.webkit.JavascriptInterface;\nimport org.json.JSONArray;\nimport org.json.JSONObject;
+import android.content.pm.PackageManager;
+import android.database.Cursor;
+import android.provider.ContactsContract;
+import android.webkit.JavascriptInterface;
+import org.json.JSONArray;
+import org.json.JSONObject;
 import android.os.Bundle;
 import android.webkit.PermissionRequest;
 import android.webkit.WebChromeClient;
@@ -12,7 +17,8 @@ import android.webkit.WebViewClient;
 import android.widget.Toast;
 
 public class MainActivity extends Activity {
-    private static final int MEDIA_PERMISSION_REQUEST = 42;\n    private static final int CONTACTS_PERMISSION_REQUEST = 43;
+    private static final int MEDIA_PERMISSION_REQUEST = 42;
+    private static final int CONTACTS_PERMISSION_REQUEST = 43;
     private WebView webView;
     private PermissionRequest pendingRequest;
 
@@ -28,7 +34,8 @@ public class MainActivity extends Activity {
         settings.setDatabaseEnabled(true);
         settings.setAllowFileAccess(false);
         settings.setAllowContentAccess(false);
-        webView.setWebViewClient(new WebViewClient());\n        webView.addJavascriptInterface(new ContactsBridge(), "MiaziContacts");
+        webView.setWebViewClient(new WebViewClient());
+        webView.addJavascriptInterface(new ContactsBridge(), "MiaziContacts");
         webView.setWebChromeClient(new WebChromeClient() {
             @Override
             public void onPermissionRequest(PermissionRequest request) {
@@ -65,7 +72,12 @@ public class MainActivity extends Activity {
     @Override
     public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
-        if (requestCode == CONTACTS_PERMISSION_REQUEST) {\n            if (grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED) sendContactsToPage();\n            else webView.evaluateJavascript("window.onMiaziContacts && window.onMiaziContacts(\\"[]\\")", null);\n            return;\n        }\n        if (requestCode == MEDIA_PERMISSION_REQUEST && pendingRequest != null) {
+        if (requestCode == CONTACTS_PERMISSION_REQUEST) {
+            if (grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED) sendContactsToPage();
+            else webView.evaluateJavascript("window.onMiaziContacts && window.onMiaziContacts(\\"[]\\")", null);
+            return;
+        }
+        if (requestCode == MEDIA_PERMISSION_REQUEST && pendingRequest != null) {
             boolean granted = grantResults.length > 0;
             for (int result : grantResults) granted &= result == PackageManager.PERMISSION_GRANTED;
             if (granted) pendingRequest.grant(pendingRequest.getResources());
