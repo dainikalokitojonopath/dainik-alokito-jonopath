@@ -159,23 +159,40 @@ el("cameraTest").onclick=testCamera;
 el("cameraStop").onclick=stopCameraTest;
 async function startCall(kind){
  stopCameraTest();
- if(!current)return say("আগে একটি চ্যাট খুলুন।");
- if(pc)return say("একটি কল ইতিমধ্যে চলছে।");
- const {data:members,error}=await sb.rpc("get_conversation_members",{p_conversation_id:current.id});
- if(error)return say(error.message);
- const target=el("callTarget").value||(members||[]).map(x=>x.user_id).find(x=>x!==user.id);
- if(!target)return say("এই চ্যাটে অন্য কোনো সদস্য নেই।");
- remoteId=target;
+ const box=el("callbox");
+ if(!current){box.textContent="আগে একজন সদস্যের চ্যাট খুলুন।";say("চ্যাট খোলা নেই।");return;}
+ if(pc){box.textContent="একটি কল ইতিমধ্যে চলছে।";return;}
+ box.textContent="কল শুরু করার প্রস্তুতি নিচ্ছে…";
+ say("কল শুরু করার চেষ্টা হচ্ছে…");
  try{
-  localStream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true},video:kind==="video"});showLocalPreview(kind);
+  const {data:members,error}=await sb.rpc("get_conversation_members",{p_conversation_id:current.id});
+  if(error)throw error;
+  const target=el("callTarget").value||(members||[]).map(x=>x.user_id).find(x=>x!==user.id);
+  if(!target)throw new Error("এই চ্যাটে অন্য কোনো সদস্য নেই।");
+  remoteId=target;
+  if(!navigator.mediaDevices?.getUserMedia)throw new Error("এই অ্যাপে মাইক্রোফোন চালু করা যাচ্ছে না। Chrome-এ ওয়েবসাইট খুলে চেষ্টা করুন।");
+  box.textContent="মাইক্রোফোনের অনুমতি অপেক্ষা করছে…";
+  localStream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true},video:kind==="video"});
+  showLocalPreview(kind);
   pc=new RTCPeerConnection(rtcConfig);remoteStream=new MediaStream();
   localStream.getTracks().forEach(t=>pc.addTrack(t,localStream));
   pc.ontrack=e=>{e.streams[0].getTracks().forEach(t=>remoteStream.addTrack(t));let a=el("remoteAudio");if(!a){a=document.createElement("audio");a.id="remoteAudio";a.autoplay=true;a.playsInline=true;el("callbox").append(a);}a.srcObject=remoteStream;if(kind==="video"){let v=el("remoteVideo");if(!v){v=document.createElement("video");v.id="remoteVideo";v.autoplay=true;v.playsInline=true;v.style="width:100%;border-radius:12px";el("callbox").append(v);}v.srcObject=remoteStream;}};
   pc.onicecandidate=async e=>{if(e.candidate){if(activeCall)await sb.from("call_ice_candidates").insert({call_id:activeCall,sender_id:user.id,candidate:e.candidate.toJSON()});else queuedLocalIce.push(e.candidate.toJSON());}};
   const offer=await pc.createOffer();await pc.setLocalDescription(offer);
+  box.textContent="অপর সদস্যকে কল পাঠানো হচ্ছে…";
   const {data:call,error:ce}=await sb.from("call_sessions").insert({conversation_id:current.id,caller_id:user.id,callee_id:target,call_type:kind,status:"ringing",offer_sdp:JSON.stringify(pc.localDescription)}).select("id").single();
-  if(ce)throw ce;activeCall=call.id;for(const candidate of queuedLocalIce.splice(0))await sb.from("call_ice_candidates").insert({call_id:activeCall,sender_id:user.id,candidate});watchCall(call.id,kind);el("callbox").textContent="কল করা হচ্ছে… অপর সদস্যকে কল গ্রহণ করতে হবে।";el("endcall").style.display="block";
- }catch(e){await finishCall(false);say("কল শুরু হয়নি: "+(e.message||e));}
+  if(ce)throw ce;
+  activeCall=call.id;
+  for(const candidate of queuedLocalIce.splice(0)){const {error:iceError}=await sb.from("call_ice_candidates").insert({call_id:activeCall,sender_id:user.id,candidate});if(iceError)throw iceError;}
+  watchCall(call.id,kind);
+  box.textContent="কল করা হচ্ছে… অপর সদস্যকে কল গ্রহণ করতে হবে।";
+  el("endcall").style.display="block";
+ }catch(e){
+  const message=e?.message||String(e);
+  try{await finishCall(false);}catch(cleanupError){console.warn("Call cleanup failed:",cleanupError);}
+  box.textContent="কল শুরু হয়নি: "+message;
+  say("কল শুরু হয়নি: "+message);
+ }
 }
 async function watchCall(id,kind){
  if(callChannel)await sb.removeChannel(callChannel);
