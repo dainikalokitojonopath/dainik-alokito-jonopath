@@ -1,0 +1,10 @@
+{
+  "name": "Miazi Calling",
+  "short_name": "Miazi",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#091827",
+  "theme_color": "#102b46",
+  "description": "Connect Everyone, Everywhere"
+}
