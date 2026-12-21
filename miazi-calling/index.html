@@ -205,7 +205,19 @@ async function acceptCall(c){
   if(!row.offer_sdp)throw new Error("কলের প্রাথমিক সংযোগ তথ্য পাওয়া যায়নি।");
   // Do not wait for chat history/presence loading before answering a call.
   if(box)box.textContent="মাইক্রোফোন/ক্যামেরার অনুমতি নেওয়া হচ্ছে…";
-  localStream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true},video:row.call_type==="video"});showLocalPreview(row.call_type);
+  // Open the microphone independently so a camera/WebView failure cannot block an audio answer.
+  localStream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true},video:false});
+  let cameraNote="";
+  if(row.call_type==="video"){
+   try{
+    const cameraStream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:"user"}});
+    cameraStream.getVideoTracks().forEach(t=>localStream.addTrack(t));
+   }catch(cameraError){
+    cameraNote=" ক্যামেরা চালু হয়নি; আপাতত অডিও কল চালু করা হচ্ছে ("+(cameraError?.name||"CameraError")+").";
+   }
+  }
+  showLocalPreview(row.call_type);
+  if(cameraNote&&box)box.textContent=cameraNote;
   pc=new RTCPeerConnection(rtcConfig);remoteStream=new MediaStream();localStream.getTracks().forEach(t=>pc.addTrack(t,localStream));
   pc.ontrack=e=>{e.streams[0].getTracks().forEach(t=>remoteStream.addTrack(t));let a=el("remoteAudio");if(!a){a=document.createElement("audio");a.id="remoteAudio";a.autoplay=true;a.playsInline=true;el("callbox").append(a);}a.srcObject=remoteStream;a.play().catch(()=>{say("অডিও চালাতে স্ক্রিনে একবার চাপ দিন।");});if(row.call_type==="video"){let v=el("remoteVideo");if(!v){v=document.createElement("video");v.id="remoteVideo";v.autoplay=true;v.playsInline=true;v.style="width:100%;border-radius:12px";el("callbox").append(v);}v.srcObject=remoteStream;v.play().catch(()=>{});}};
   pc.onicecandidate=async e=>{if(e.candidate){const {error:iceError}=await sb.from("call_ice_candidates").insert({call_id:c.id,sender_id:user.id,candidate:e.candidate.toJSON()});if(iceError)say("নেটওয়ার্ক সংযোগের তথ্য পাঠানো যায়নি: "+iceError.message);}};
