@@ -119,7 +119,7 @@ public class MainActivity extends Activity {
             if (grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
                 sendContactsToPage();
             } else {
-                webView.evaluateJavascript("window.onMiaziContacts && window.onMiaziContacts(\"[]\")", null);
+                webView.evaluateJavascript("window.onMiaziContactsDenied && window.onMiaziContactsDenied()", null);
             }
             return;
         }
