@@ -50,8 +50,35 @@ const rtcConfig={iceServers:[{urls:"stun:stun.l.google.com:19302"}]};
 function showLocalPreview(kind){if(kind!=="video"||!localStream)return;let v=el("localVideo");if(!v){v=document.createElement("video");v.id="localVideo";v.autoplay=true;v.muted=true;v.playsInline=true;v.style="width:100%;max-width:220px;border-radius:12px";el("callbox").append(v);}v.srcObject=localStream;}
 async function profile(){const fallback=user.email?.split("@")[0]||user.phone||"Miazi সদস্য";const {data:p}=await sb.from("profiles").upsert({id:user.id,display_name:user.user_metadata?.display_name||fallback,phone:user.phone||user.user_metadata?.phone||null},{onConflict:"id"}).select("display_name,phone").single();if(el("profileName")){el("profileName").value=p?.display_name||user.user_metadata?.display_name||fallback;el("profilePhone").value=p?.phone||user.phone||"";}}
 function show(){el("auth").style.display=user?"none":"block";el("app").style.display=user?"block":"none";if(user){el("welcome").textContent=user.phone||user.email||"Miazi সদস্য";loadChats();watchIncoming();}}
-let otpSent=false,authMode="";
-async function startAuth(mode){const email=el("authEmail").value.trim().toLowerCase();if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))return say("সঠিক ইমেইল ঠিকানা লিখুন।");const raw=el("authPhone").value.trim(),dial=el("countryCode").value,name=el("name").value.trim();let phone="";if(mode==="signup"){phone=raw?(raw.startsWith("+")?normalizePhone(raw):normalizePhone(dial+raw.replace(/^0+/,""))):"";if(!name)return say("সাইন আপের জন্য আপনার নাম লিখুন।");if(!/^\+?[1-9]\d{7,14}$/.test(phone))return say("সঠিক মোবাইল নম্বর লিখুন।");}say(mode==="login"?"লগইন লিংক পাঠানো হচ্ছে…":"সাইন আপ লিংক পাঠানো হচ্ছে…");const options={shouldCreateUser:mode==="signup",emailRedirectTo:"https://dainikalokitojonopath.github.io/dainik-alokito-jonopath/miazi-calling/"};if(mode==="signup")options.data={display_name:name,phone};const {error}=await sb.auth.signInWithOtp({email,options});if(error)return say("OTP পাঠানো যায়নি: "+error.message);otpSent=true;authMode=mode;el("authHint").textContent="ইমেইলের Inbox বা Spam ফোল্ডারে Supabase-এর বার্তা খুলে Sign in লিংকে চাপ দিন।";say("ইমেইলে Sign-in Link পাঠানো হয়েছে।");}
+let otpSent=false,authMode="",authSending=false;
+const authCooldownKey=email=>"miazi_auth_cooldown_"+email;
+function getAuthCooldown(email){try{return Number(localStorage.getItem(authCooldownKey(email))||0);}catch(e){return 0;}}
+function setAuthCooldown(email,ms){try{localStorage.setItem(authCooldownKey(email),String(Date.now()+ms));}catch(e){}}
+async function startAuth(mode){
+ if(authSending)return;
+ const email=el("authEmail").value.trim().toLowerCase();
+ if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))return say("সঠিক ইমেইল ঠিকানা লিখুন।");
+ const waitUntil=getAuthCooldown(email),remaining=waitUntil-Date.now();
+ if(remaining>0){const mins=Math.ceil(remaining/60000);return say("এই ইমেইলে আবার লিংক পাঠানোর আগে "+mins+" মিনিট অপেক্ষা করুন। বারবার চেষ্টা করবেন না।");}
+ const raw=el("authPhone").value.trim(),dial=el("countryCode").value,name=el("name").value.trim();let phone="";
+ if(mode==="signup"){phone=raw?(raw.startsWith("+")?normalizePhone(raw):normalizePhone(dial+raw.replace(/^0+/,""))):"";if(!name)return say("সাইন আপের জন্য আপনার নাম লিখুন।");if(!/^\+?[1-9]\d{7,14}$/.test(phone))return say("সঠিক মোবাইল নম্বর লিখুন।");}
+ authSending=true;el("authLogin").disabled=true;el("authSignup").disabled=true;
+ say(mode==="login"?"লগইন লিংক পাঠানো হচ্ছে…":"সাইন আপ লিংক পাঠানো হচ্ছে…");
+ const options={shouldCreateUser:mode==="signup",emailRedirectTo:"https://dainikalokitojonopath.github.io/dainik-alokito-jonopath/miazi-calling/"};
+ if(mode==="signup")options.data={display_name:name,phone};
+ try{
+  const {error}=await sb.auth.signInWithOtp({email,options});
+  if(error){
+   const msg=String(error.message||"");
+   if(/rate limit|too many|email rate/i.test(msg)){setAuthCooldown(email,30*60*1000);return say("Supabase ইমেইল পাঠানো সাময়িকভাবে সীমিত করেছে। এই ইমেইলে অন্তত ৩০ মিনিট অপেক্ষা করুন; বারবার চেষ্টা করবেন না।");}
+   return say("ইমেইল পাঠানো যায়নি: "+msg);
+  }
+  setAuthCooldown(email,60*1000);otpSent=true;authMode=mode;
+  el("authHint").textContent="ইমেইলের Inbox বা Spam ফোল্ডারে Supabase-এর বার্তা খুলে Sign in লিংকে চাপ দিন।";
+  say("ইমেইলে Sign-in Link পাঠানো হয়েছে।");
+ }catch(e){say("ইমেইল পাঠাতে সমস্যা হয়েছে। কিছুক্ষণ পরে আবার চেষ্টা করুন।");}
+ finally{authSending=false;el("authLogin").disabled=false;el("authSignup").disabled=false;}
+}
 el("authLogin").onclick=()=>startAuth("login");
 el("authSignup").onclick=()=>startAuth("signup");
 function normalizePhone(value){let s=String(value||"").trim().replace(/[\s().-]/g,"");if(!s)return "";if(s.startsWith("00"))s="+"+s.slice(2);if(s.startsWith("+"))return "+"+s.slice(1).replace(/\D/g,"");s=s.replace(/\D/g,"");if(s.startsWith("880"))return "+"+s;if(s.startsWith("0")&&s.length===11)return "+88"+s;if(s.length===10&&s.startsWith("1"))return "+880"+s;return "+"+s;}
