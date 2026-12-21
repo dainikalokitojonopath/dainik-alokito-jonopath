@@ -20,7 +20,8 @@ public class MainActivity extends Activity {
     private static final int MEDIA_PERMISSION_REQUEST = 42;
     private static final int CONTACTS_PERMISSION_REQUEST = 43;
     private WebView webView;
-    private PermissionRequest pendingRequest;\n    private String[] pendingResources = new String[0];
+    private PermissionRequest pendingRequest;
+    private String[] pendingResources = new String[0];
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -60,7 +61,8 @@ public class MainActivity extends Activity {
                             : new String[]{Manifest.permission.CAMERA};
                         requestPermissions(permissions, MEDIA_PERMISSION_REQUEST);
                     } else {
-                        pendingRequest = null;\n                        request.grant(request.getResources());
+                        pendingRequest = null;
+                        request.grant(request.getResources());
                     }
                 });
             }
