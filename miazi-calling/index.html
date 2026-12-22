@@ -105,6 +105,7 @@ button{background:var(--wa2);color:white;font-weight:700;cursor:pointer}
 <div class="card" id="phoneSearchCard"><h3>মোবাইল নম্বর দিয়ে খুঁজুন</h3><p class="muted">বন্ধুর Miazi Calling অ্যাকাউন্টে সংরক্ষিত মোবাইল নম্বর লিখুন। বাংলাদেশি নম্বর 01XXXXXXXXX অথবা +8801XXXXXXXXX আকারে দিন।</p><input id="contactPhone" type="tel" placeholder="বন্ধুর মোবাইল নম্বর"><button id="findPhone">নম্বর দিয়ে খুঁজে চ্যাট করুন</button><div id="phoneResult" class="muted"></div></div>
 <div class="card" id="createChatCard"><h3>বন্ধু ও শুভাকাঙ্ক্ষী যুক্ত করুন</h3><p class="muted">বাংলাদেশ বা বিদেশ—যেখানেই থাকুন, তাঁকে আগে Miazi Calling-এ অ্যাকাউন্ট খুলতে বলুন। অ্যাকাউন্টে ব্যবহৃত ইমেইলটি নিন।</p><input id="title" placeholder="চ্যাট বা গ্রুপের নাম"><input id="member" type="text" placeholder="বন্ধুর নিবন্ধিত ইমেইল (একাধিক হলে কমা দিন)"><button id="create">বন্ধুকে যুক্ত করে চ্যাট শুরু করুন</button><div class="muted">একটি ইমেইল দিলে ব্যক্তিগত চ্যাট, একাধিক ইমেইল দিলে গ্রুপ হবে। ইমেইলটি অবশ্যই Miazi Calling-এ নিবন্ধিত হতে হবে।</div></div>
 <div class="card homeChats" id="chatCard"><div class="dashSectionTitle"><h3>চ্যাটসমূহ</h3><span class="dashHint">সাম্প্রতিক কথোপকথন</span></div><div id="conversations"></div><div id="emptyChatsHint" class="muted" style="display:none;text-align:center;padding:24px 8px">এখনো কোনো চ্যাট নেই। নতুন চ্যাট শুরু করতে উপরের “নতুন চ্যাট” চাপুন।</div></div>
+<div class="card" id="callHomePanel" style="display:none"><h3>কল করুন</h3><p class="muted">আপনার চ্যাটের সদস্যকে সরাসরি অডিও বা ভিডিও কল করুন।</p><div id="callHomeList" class="muted">সদস্যদের তালিকা লোড হচ্ছে…</div></div>
 <div id="panel" class="card" style="display:none"><h3 id="heading">বার্তা</h3><div id="chatPresence" class="muted">সদস্যদের অবস্থা দেখা হচ্ছে…</div><div id="typing" class="muted"></div><div id="messages"></div><div class="row"><input id="body" placeholder="বার্তা লিখুন"><button id="send">পাঠান</button></div><div class="row"><button id="micTest" class="secondary">মাইক্রোফোন পরীক্ষা</button><button id="cameraTest" class="secondary">ক্যামেরা চালু করুন</button></div><button id="cameraStop" class="secondary" style="display:none">ক্যামেরা বন্ধ করুন</button><div class="row"><button id="audio">অডিও কল</button><button id="video">ভিডিও কল</button></div><select id="callTarget" style="width:100%;padding:12px;margin:6px 0;border-radius:10px;background:#091d30;color:white"><option value="">কলের সদস্য নির্বাচন করুন</option></select><div id="callbox" class="muted">কল করতে সদস্য নির্বাচন করুন।</div><button id="endcall" class="secondary" style="display:none">কল শেষ করুন</button></div></section></main>
 <script type="module">
 import {createClient} from "https://esm.sh/@supabase/supabase-js@2.89.0";
@@ -358,11 +359,32 @@ sb.auth.onAuthStateChange((event,s)=>{user=s?.user||null;if(event==="PASSWORD_RE
 
 // Keep the home screen focused on recent chats; open other areas only when selected.
 const appRoot=el("app");appRoot.insertBefore(el("chatCard"),el("profileCard"));
-const secondaryViews=["profileCard","memberSearch","phoneSearchCard","createChatCard","panel"];
+const secondaryViews=["profileCard","memberSearch","phoneSearchCard","createChatCard","panel","callHomePanel"];
+async function loadCallHome(){
+ const root=el("callHomeList");root.textContent="আপনার চ্যাটের সদস্য খোঁজা হচ্ছে…";
+ if(!user){root.textContent="আগে লগইন করুন।";return;}
+ const {data:rows,error}=await sb.from("conversation_members").select("conversation_id,conversations(id,title,is_group)").eq("user_id",user.id);
+ if(error){root.textContent="সদস্যের তালিকা লোড হয়নি: "+error.message;return;}
+ const chats=(rows||[]).map(x=>x.conversations).filter(Boolean);
+ root.innerHTML="";
+ if(!chats.length){root.textContent="এখনো কোনো চ্যাট নেই। আগে নতুন চ্যাট থেকে বন্ধুকে যুক্ত করুন।";return;}
+ for(const c of chats){
+  const {data:members,error:memberError}=await sb.rpc("get_conversation_members",{p_conversation_id:c.id});
+  if(memberError)continue;
+  const target=(members||[]).find(m=>m.user_id!==user.id);
+  if(!target)continue;
+  const row=document.createElement("div");row.style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:12px 0;border-bottom:1px solid #ffffff20";
+  const name=document.createElement("strong");name.style="flex:1;min-width:120px";name.textContent=target.display_name||c.title||"Miazi সদস্য";
+  const audioBtn=document.createElement("button");audioBtn.type="button";audioBtn.textContent="☎ অডিও";audioBtn.onclick=async()=>{await openChat(c);await startCall("audio");};
+  const videoBtn=document.createElement("button");videoBtn.type="button";videoBtn.className="secondary";videoBtn.textContent="▣ ভিডিও";videoBtn.onclick=async()=>{await openChat(c);await startCall("video");};
+  row.append(name,audioBtn,videoBtn);root.append(row);
+ }
+ if(!root.children.length)root.textContent="কল করার মতো অন্য সদস্য পাওয়া যায়নি।";
+}
 function showHomeView(target){
  secondaryViews.forEach(id=>{const node=el(id);if(node)node.style.display=(id===target)?"block":"none";});
  if(target==="chatCard"){secondaryViews.forEach(id=>{const node=el(id);if(node)node.style.display="none";});el("chatCard").style.display="block";}
- if(target==="callHome"){secondaryViews.forEach(id=>{const node=el(id);if(node)node.style.display="none";});el("chatCard").style.display="block";say("অডিও বা ভিডিও কল করতে প্রথমে একটি চ্যাট খুলুন।");}
+ if(target==="callHome"){secondaryViews.forEach(id=>{const node=el(id);if(node)node.style.display="none";});el("chatCard").style.display="none";el("callHomePanel").style.display="block";loadCallHome();}
  document.querySelectorAll(".dashNav button").forEach(x=>x.classList.toggle("active",x.dataset.go===target||(target==="callHome"&&x.dataset.go==="callHome")));
  const dest=target==="callHome"?"chatCard":target; if(el(dest))el(dest).scrollIntoView({behavior:"smooth",block:"start"});
 }
