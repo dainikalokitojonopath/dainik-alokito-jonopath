@@ -112,7 +112,7 @@ import {createClient} from "https://esm.sh/@supabase/supabase-js@2.89.0";
 const sb=createClient("https://ptjfctkytbkyabbumyuj.supabase.co","sb_publishable_K7b9ekVplTpeo9tjTaEJ_A_y0-VOyBI");
 const el=id=>document.getElementById(id);let user=null,current=null,channel=null,callChannel=null,iceChannel=null,pc=null,localStream=null,activeCall=null,remoteId=null,remoteStream=null,seenCalls=new Set(),pendingIce=[],queuedLocalIce=[],typingTimer=null,typingClearTimer=null,typingUsers=new Set(),profileReady=false,ringContext=null,ringTimer=null,ringOscillators=new Set(),cameraTestStream=null,incomingPollTimer=null;
 const say=t=>el("status").textContent=t;
-const rtcConfig={iceServers:[{urls:"stun:stun.l.google.com:19302"}]};
+const rtcConfig={iceServers:[{urls:"stun:stun.l.google.com:19302"},{urls:"stun:stun.cloudflare.com:3478"},{urls:"stun:stun1.l.google.com:19302"}],iceCandidatePoolSize:10};
 function stopRingtone(){
  if(ringTimer){clearInterval(ringTimer);ringTimer=null;}
  for(const osc of ringOscillators){try{osc.stop();}catch(e){}}
@@ -247,11 +247,22 @@ async function startCall(kind){
   remoteId=target;
   if(!navigator.mediaDevices?.getUserMedia)throw new Error("এই অ্যাপে মাইক্রোফোন চালু করা যাচ্ছে না। Chrome-এ ওয়েবসাইট খুলে চেষ্টা করুন।");
   box.textContent="মাইক্রোফোনের অনুমতি অপেক্ষা করছে…";
-  localStream=await navigator.mediaDevices.getUserMedia({audio:true,video:kind==="video"});
+  // Start microphone first; acquire camera separately so camera/WebView failures do not block audio.
+  localStream=await navigator.mediaDevices.getUserMedia({audio:true,video:false});
+  if(kind==="video"){
+   try{
+    const cameraStream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:"user"}});
+    cameraStream.getVideoTracks().forEach(t=>localStream.addTrack(t));
+   }catch(cameraError){
+    box.textContent="ক্যামেরা চালু হয়নি; অডিও কল চালু করা হচ্ছে ("+(cameraError?.name||"CameraError")+").";
+   }
+  }
   showLocalPreview(kind);
   pc=new RTCPeerConnection(rtcConfig);remoteStream=new MediaStream();
+  pc.onconnectionstatechange=()=>{if(!pc)return;const state=pc.connectionState;if(state==="connected")box.textContent="কল সংযুক্ত হয়েছে।";else if(state==="failed")box.textContent="নেটওয়ার্ক সংযোগ ব্যর্থ। দুই ফোনেই ইন্টারনেট পরীক্ষা করুন; কিছু নেটওয়ার্কে TURN সার্ভার দরকার হয়।";else if(state==="disconnected")box.textContent="সংযোগ বিচ্ছিন্ন হচ্ছে—আবার সংযোগের চেষ্টা চলছে…";};
+  pc.oniceconnectionstatechange=()=>{if(pc&&pc.iceConnectionState==="failed")box.textContent="নেটওয়ার্কে সরাসরি কল সংযোগ হচ্ছে না। TURN সার্ভার সেটআপ প্রয়োজন হতে পারে।";};
   localStream.getTracks().forEach(t=>pc.addTrack(t,localStream));
-  pc.ontrack=e=>{e.streams[0].getTracks().forEach(t=>remoteStream.addTrack(t));let a=el("remoteAudio");if(!a){a=document.createElement("audio");a.id="remoteAudio";a.autoplay=true;a.playsInline=true;el("callbox").append(a);}a.srcObject=remoteStream;if(kind==="video"){let v=el("remoteVideo");if(!v){v=document.createElement("video");v.id="remoteVideo";v.autoplay=true;v.playsInline=true;v.style="width:100%;border-radius:12px";el("callbox").append(v);}v.srcObject=remoteStream;}};
+  pc.ontrack=e=>{e.streams[0].getTracks().forEach(t=>remoteStream.addTrack(t));let a=el("remoteAudio");if(!a){a=document.createElement("audio");a.id="remoteAudio";a.autoplay=true;a.playsInline=true;el("callbox").append(a);}a.srcObject=remoteStream;a.play().catch(()=>say("অডিও চালাতে স্ক্রিনে একবার চাপ দিন।"));if(kind==="video"){let v=el("remoteVideo");if(!v){v=document.createElement("video");v.id="remoteVideo";v.autoplay=true;v.playsInline=true;v.style="width:100%;border-radius:12px";el("callbox").append(v);}v.srcObject=remoteStream;}};
   pc.onicecandidate=async e=>{if(e.candidate){if(activeCall)await sb.from("call_ice_candidates").insert({call_id:activeCall,sender_id:user.id,candidate:e.candidate.toJSON()});else queuedLocalIce.push(e.candidate.toJSON());}};
   const offer=await pc.createOffer();await pc.setLocalDescription(offer);
   box.textContent="অপর সদস্যকে কল পাঠানো হচ্ছে…";
